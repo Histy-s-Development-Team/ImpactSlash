@@ -1,0 +1,17 @@
+{
+  "values": [
+    "minecraft:fall",
+    "minecraft:fly_into_wall",
+    "minecraft:cramming",
+    "minecraft:in_wall",
+    "minecraft:falling_block",
+    "minecraft:falling_anvil",
+    "minecraft:thrown",
+    "minecraft:mob_projectile",
+    "minecraft:spit",
+    "minecraft:wind_charge",
+    "minecraft:explosion",
+    "minecraft:player_explosion",
+    "minecraft:bad_respawn_point"
+  ]
+}

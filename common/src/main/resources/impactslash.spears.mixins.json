@@ -1,0 +1,14 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "com.impactslash.compat.mixin",
+  "plugin": "com.impactslash.compat.mixin.OptionalModMixinPlugin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "BarchedKineticWeaponMixin",
+    "VanillaBackportKineticWeaponMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

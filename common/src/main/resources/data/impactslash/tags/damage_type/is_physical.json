@@ -1,0 +1,8 @@
+{
+  "values": [
+    "#impactslash:is_impact",
+    "#impactslash:is_puncture",
+    "#impactslash:is_slash",
+    "#impactslash:is_melee"
+  ]
+}

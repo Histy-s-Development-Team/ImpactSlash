@@ -1,0 +1,83 @@
+plugins {
+    id 'multiloader-loader'
+    id 'net.neoforged.moddev'
+}
+
+// Spear mods for dev runs and game tests (see spear_mod in gradle.properties). Never required or bundled.
+def spearMods = [
+        vanillabackport: ['vanillabackport_1_2_2', 'platform'],
+        barched        : ['barched', 'architectury', 'cloth-config'],
+        legacy         : ['vanillabackport_1_1_7_10', 'platform', 'barched', 'architectury', 'cloth-config'],
+        unsupported    : ['vanillabackport_1_2_1', 'platform'],
+        none           : []
+]
+def expectedSpearProvider = [vanillabackport: 'VANILLA_BACKPORT', barched: 'BARCHED', legacy: 'BARCHED',
+                             unsupported: 'NONE', none: 'NONE']
+def spearMod = project.findProperty('spear_mod') ?: 'vanillabackport'
+if (!spearMods.containsKey(spearMod)) {
+    throw new GradleException("Unknown spear_mod '${spearMod}', expected one of ${spearMods.keySet()}")
+}
+def spearCoordinate = { String key, String loader ->
+    switch (key) {
+        case 'cloth-config': return "maven.modrinth:cloth-config:${project.property("cloth_config_${loader}_version")}"
+        case 'platform': return "maven.modrinth:platform:${project.property("platform_${loader}")}"
+        case 'architectury': return "maven.modrinth:architectury-api:${project.property("architectury_${loader}")}"
+        case 'barched': return "maven.modrinth:barched:${project.property("barched_${loader}")}"
+        default: return "maven.modrinth:vanillabackport:${project.property("${key}_${loader}")}"
+    }
+}
+
+neoForge {
+    version = neoforge_version
+    // Automatically enable neoforge AccessTransformers if the file exists
+    def at = project(':common').file('src/main/resources/META-INF/accesstransformer.cfg')
+    if (at.exists()) {
+        accessTransformers.from(at.absolutePath)
+    }
+    parchment {
+        minecraftVersion = parchment_minecraft
+        mappingsVersion = parchment_version
+    }
+    runs {
+        configureEach {
+            systemProperty('neoforge.enabledGameTestNamespaces', mod_id)
+            ideName = "NeoForge ${it.name.capitalize()} (${project.path})" // Unify the run config names with fabric
+        }
+        client {
+            client()
+        }
+        server {
+            server()
+        }
+        // Headless server that loads the mod's data, runs game tests and exits. No EULA needed.
+        gameTestServer {
+            type = 'gameTestServer'
+            systemProperty('impactslash.test.spearProvider', expectedSpearProvider[spearMod])
+            gameDirectory = project.file('runs/gametest')
+        }
+    }
+    mods {
+        "${mod_id}" {
+            sourceSet sourceSets.main
+        }
+    }
+}
+
+dependencies {
+    implementation("maven.modrinth:ranged-weapon-api:${ranged_weapon_api_neoforge_version}") { transitive = false }
+
+    // Better Combat: compiled against (the common sources are compiled here too), never required or bundled.
+    // It and its dependencies load in dev runs and game tests.
+    compileOnly("maven.modrinth:better-combat:${better_combat_neoforge_version}") { transitive = false }
+    // Spear mods: compiled against for the game tests, loaded in dev runs per spear_mod.
+    compileOnly(spearCoordinate('vanillabackport_1_2_2', 'neoforge')) { transitive = false }
+    compileOnly(spearCoordinate('barched', 'neoforge')) { transitive = false }
+    spearMods[spearMod].each { runtimeOnly(spearCoordinate(it, 'neoforge')) { transitive = false } }
+
+    // Leave Better Combat out of dev runs with -Pno_better_combat, to check the mod without it.
+    if (!project.hasProperty('no_better_combat')) {
+        runtimeOnly("maven.modrinth:better-combat:${better_combat_neoforge_version}") { transitive = false }
+        runtimeOnly("maven.modrinth:playeranimator:${playeranimator_neoforge_version}") { transitive = false }
+        runtimeOnly("maven.modrinth:cloth-config:${cloth_config_neoforge_version}") { transitive = false }
+    }
+}

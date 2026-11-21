@@ -1,0 +1,41 @@
+{
+    "schemaVersion": 1,
+    "id": "${mod_id}",
+    "version": "${version}",
+    "name": "${mod_name}",
+    "description": "${description}",
+    "authors": [
+        "${mod_author}"
+    ],
+    "license": "${license}",
+    "environment": "*",
+    "entrypoints": {
+        "main": [
+            "com.impactslash.fabric.ImpactSlashFabric"
+        ],
+        "client": [
+            "com.impactslash.fabric.ImpactSlashFabricClient"
+        ],
+        "fabric-gametest": [
+            "com.impactslash.fabric.ImpactSlashGameTests"
+        ]
+    },
+    "mixins": [
+        "${mod_id}.mixins.json",
+        "${mod_id}.fabric.mixins.json",
+        "${mod_id}.bettercombat.mixins.json",
+        "${mod_id}.spears.mixins.json"
+    ],
+    "suggests": {
+        "bettercombat": "*",
+        "vanillabackport": "*",
+        "barched": "*"
+    },
+    "depends": {
+        "fabricloader": ">=${fabric_loader_min_version}",
+        "fabric-api": "*",
+        "ranged_weapon_api": ">=${ranged_weapon_api_min_version}",
+        "minecraft": "${minecraft_version}",
+        "java": ">=${java_version}"
+    }
+}

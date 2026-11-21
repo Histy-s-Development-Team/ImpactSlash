@@ -1,0 +1,124 @@
+plugins {
+    id 'multiloader-loader'
+    id 'fabric-loom'
+}
+
+// Spear mods for dev runs and game tests (see spear_mod in gradle.properties). Never required or bundled.
+def spearMods = [
+        vanillabackport: ['vanillabackport_1_2_2', 'platform'],
+        barched        : ['barched', 'architectury', 'cloth-config'],
+        legacy         : ['vanillabackport_1_1_7_10', 'platform', 'barched', 'architectury', 'cloth-config'],
+        unsupported    : ['vanillabackport_1_2_1', 'platform'],
+        none           : []
+]
+def expectedSpearProvider = [vanillabackport: 'VANILLA_BACKPORT', barched: 'BARCHED', legacy: 'BARCHED',
+                             unsupported: 'NONE', none: 'NONE']
+def spearMod = project.findProperty('spear_mod') ?: 'vanillabackport'
+if (!spearMods.containsKey(spearMod)) {
+    throw new GradleException("Unknown spear_mod '${spearMod}', expected one of ${spearMods.keySet()}")
+}
+def spearCoordinate = { String key, String loader ->
+    switch (key) {
+        case 'cloth-config': return "maven.modrinth:cloth-config:${project.property("cloth_config_${loader}_version")}"
+        case 'platform': return "maven.modrinth:platform:${project.property("platform_${loader}")}"
+        case 'architectury': return "maven.modrinth:architectury-api:${project.property("architectury_${loader}")}"
+        case 'barched': return "maven.modrinth:barched:${project.property("barched_${loader}")}"
+        default: return "maven.modrinth:vanillabackport:${project.property("${key}_${loader}")}"
+    }
+}
+
+configurations {
+    spearRuntimeMods {
+        transitive = false
+    }
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${minecraft_version}"
+    mappings loom.layered {
+        officialMojangMappings()
+        parchment("org.parchmentmc.data:parchment-${parchment_minecraft}:${parchment_version}@zip")
+    }
+    modImplementation "net.fabricmc:fabric-loader:${fabric_loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${fabric_version}"
+    modImplementation("maven.modrinth:ranged-weapon-api:${ranged_weapon_api_fabric_version}") { transitive = false }
+
+    // Better Combat: compiled against (the common sources are compiled here too), never required or bundled.
+    // It and its dependencies load in dev runs and game tests.
+    modCompileOnly("maven.modrinth:better-combat:${better_combat_fabric_version}") { transitive = false }
+    // Spear mods. Their Fabric builds use a newer Loom than this project, which Loom refuses to remap, so
+    // dev runs get them through the mods folder (Fabric Loader remaps those itself; see copySpearMods).
+    // The game tests compile against the NeoForge builds, whose names match Fabric's dev names.
+    compileOnly(spearCoordinate('vanillabackport_1_2_2', 'neoforge')) { transitive = false }
+    compileOnly(spearCoordinate('barched', 'neoforge')) { transitive = false }
+    spearMods[spearMod].each {
+        // Better Combat's runtime already brings Cloth Config.
+        if (it == 'cloth-config' && !project.hasProperty('no_better_combat')) {
+            return
+        }
+        if (it == 'cloth-config') {
+            modLocalRuntime(spearCoordinate(it, 'fabric')) { transitive = false }
+        } else {
+            spearRuntimeMods(spearCoordinate(it, 'fabric')) { transitive = false }
+        }
+    }
+
+    // Leave Better Combat out of dev runs with -Pno_better_combat, to check the mod without it.
+    if (!project.hasProperty('no_better_combat')) {
+        modLocalRuntime("maven.modrinth:better-combat:${better_combat_fabric_version}") { transitive = false }
+        modLocalRuntime("maven.modrinth:playeranimator:${playeranimator_fabric_version}") { transitive = false }
+        modLocalRuntime("maven.modrinth:cloth-config:${cloth_config_fabric_version}") { transitive = false }
+        modLocalRuntime("maven.modrinth:tiny-config:${tiny_config_fabric_version}") { transitive = false }
+    }
+}
+
+// Clears the folder first so switching spear_mod removes the previous run's jars. (A Sync task would be
+// skipped when spear_mod=none leaves it nothing to copy, keeping the old jars.)
+['client', 'gametest'].each { run ->
+    def modsDir = file("runs/${run}/mods")
+    def sync = tasks.register("copySpearMods${run.capitalize()}") {
+        def mods = configurations.spearRuntimeMods
+        inputs.files(mods)
+        outputs.dir(modsDir)
+        doLast {
+            project.delete(modsDir)
+            project.copy {
+                from mods
+                into modsDir
+            }
+        }
+    }
+    tasks.matching { it.name == "run${run.capitalize()}" }.configureEach { dependsOn sync }
+}
+
+loom {
+    def aw = project(':common').file("src/main/resources/${mod_id}.accesswidener")
+    if (aw.exists()) {
+        accessWidenerPath.set(aw)
+    }
+    mixin {
+        defaultRefmapName.set("${mod_id}.refmap.json")
+    }
+    runs {
+        client {
+            client()
+            setConfigName('Fabric Client')
+            ideConfigGenerated(true)
+            runDir('runs/client')
+        }
+        server {
+            server()
+            setConfigName('Fabric Server')
+            ideConfigGenerated(true)
+            runDir('runs/server')
+        }
+        // Headless server that loads the mod's data, runs game tests and exits. No EULA needed.
+        gametest {
+            server()
+            setConfigName('Fabric Game Test')
+            property('fabric-api.gametest')
+            property('impactslash.test.spearProvider', expectedSpearProvider[spearMod])
+            runDir('runs/gametest')
+        }
+    }
+}

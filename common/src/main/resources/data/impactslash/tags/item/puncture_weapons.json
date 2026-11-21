@@ -1,0 +1,10 @@
+{
+  "values": [
+    "minecraft:trident",
+    "#minecraft:pickaxes",
+    {
+      "id": "#minecraft:spears",
+      "required": false
+    }
+  ]
+}
